@@ -279,20 +279,31 @@ You can improve it by yourself
 <p>Netty has historically been relying on these methods to more efficiently work with native (off-heap) memory.
 This means applications that use Netty, and run on Java 24 or greater, may see these warnings.</p>
 <div class="markdown-heading">
-<h2 class="heading-element" id="wiki-h2-0">Netty 4.1 and Unsafe</h2>
+<h2 class="heading-element" id="wiki-h2-0">Recommended settings for Netty 4.2 on Java 25+</h2>
+<a id="user-content-recommended-settings-for-netty-42-on-java-25" class="anchor" aria-label="Permalink: Recommended settings for Netty 4.2 on Java 25+" href="#recommended-settings-for-netty-42-on-java-25"><svg data-component="Octicon" class="octicon octicon-link" viewbox="0 0 16 16" version="1.1" width="16" height="16" aria-hidden="true"><path d="m7.775 3.275 1.25-1.25a3.5 3.5 0 1 1 4.95 4.95l-2.5 2.5a3.5 3.5 0 0 1-4.95 0 .751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018 1.998 1.998 0 0 0 2.83 0l2.5-2.5a2.002 2.002 0 0 0-2.83-2.83l-1.25 1.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042Zm-4.69 9.64a1.998 1.998 0 0 0 2.83 0l1.25-1.25a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042l-1.25 1.25a3.5 3.5 0 1 1-4.95-4.95l2.5-2.5a3.5 3.5 0 0 1 4.95 0 .751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018 1.998 1.998 0 0 0-2.83 0l-2.5 2.5a1.998 1.998 0 0 0 0 2.83Z"></path></svg></a>
+</div>
+<p>On Java 25 and newer, Netty 4.2 does not use <code>sun.misc.Unsafe</code> by default. Grant Netty native access, so it can allocate and free direct memory with <code>malloc</code> and <code>free</code>:</p>
+<div class="snippet-clipboard-content notranslate position-relative overflow-auto" data-snippet-clipboard-copy-content="--enable-native-access=ALL-UNNAMED"><pre class="notranslate"><code>--enable-native-access=ALL-UNNAMED&#x000A;</code></pre></div>
+<p>Use <code>--enable-native-access=io.netty.common</code> instead when Netty is on the module path. For an executable JAR started with <code>java -jar</code>, the manifest attribute <code>Enable-Native-Access: ALL-UNNAMED</code> does the same.</p>
+<p>If native access cannot be granted, set this instead:</p>
+<div class="snippet-clipboard-content notranslate position-relative overflow-auto" data-snippet-clipboard-copy-content="-Dio.netty.ignoreExpensiveClean=true"><pre class="notranslate"><code>-Dio.netty.ignoreExpensiveClean=true&#x000A;</code></pre></div>
+<p>Without native access, Netty falls back to shared memory segment arenas (see below). Since Netty 4.2.11 (<a href="https://github.com/netty/netty/pull/16443">PR #16443</a>), unpooled direct buffers (e.g. from <code>UnpooledByteBufAllocator</code> or <code>Unpooled.directBuffer()</code>) do not free their native memory on <code>release()</code> in this mode; it is freed only after the GC collects the buffer. With a GC that runs rarely, such as SerialGC in a small container, memory keeps growing until the container is OOM-killed (<a href="https://github.com/netty/netty/issues/16606">#16606</a>). <code>-Dio.netty.ignoreExpensiveClean=true</code> makes these buffers free their memory on <code>release()</code> again, at the cost of a thread-local handshake per release. GraalVM native images never use the <code>malloc</code>/<code>free</code> mechanism, so the same applies to them.</p>
+<p>Setting both is harmless: with native access granted, <code>io.netty.ignoreExpensiveClean</code> has no effect.</p>
+<div class="markdown-heading">
+<h2 class="heading-element" id="wiki-h2-1">Netty 4.1 and Unsafe</h2>
 <a id="user-content-netty-41-and-unsafe" class="anchor" aria-label="Permalink: Netty 4.1 and Unsafe" href="#netty-41-and-unsafe"><svg data-component="Octicon" class="octicon octicon-link" viewbox="0 0 16 16" version="1.1" width="16" height="16" aria-hidden="true"><path d="m7.775 3.275 1.25-1.25a3.5 3.5 0 1 1 4.95 4.95l-2.5 2.5a3.5 3.5 0 0 1-4.95 0 .751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018 1.998 1.998 0 0 0 2.83 0l2.5-2.5a2.002 2.002 0 0 0-2.83-2.83l-1.25 1.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042Zm-4.69 9.64a1.998 1.998 0 0 0 2.83 0l1.25-1.25a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042l-1.25 1.25a3.5 3.5 0 1 1-4.95-4.95l2.5-2.5a3.5 3.5 0 0 1 4.95 0 .751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018 1.998 1.998 0 0 0-2.83 0l-2.5 2.5a1.998 1.998 0 0 0 0 2.83Z"></path></svg></a>
 </div>
 <p>To avoid these warnings being printed when using Netty 4.1, users have to explicitly allow Unsafe memory access using the following command line argument for the JVM:</p>
 <div class="snippet-clipboard-content notranslate position-relative overflow-auto" data-snippet-clipboard-copy-content="--sun-misc-unsafe-memory-access=allow"><pre class="notranslate"><code>--sun-misc-unsafe-memory-access=allow&#x000A;</code></pre></div>
 <div class="markdown-heading">
-<h3 class="heading-element" id="wiki-h3-1">Netty 4.1.120 and 4.1.121</h3>
+<h3 class="heading-element" id="wiki-h3-2">Netty 4.1.120 and 4.1.121</h3>
 <a id="user-content-netty-41120-and-41121" class="anchor" aria-label="Permalink: Netty 4.1.120 and 4.1.121" href="#netty-41120-and-41121"><svg data-component="Octicon" class="octicon octicon-link" viewbox="0 0 16 16" version="1.1" width="16" height="16" aria-hidden="true"><path d="m7.775 3.275 1.25-1.25a3.5 3.5 0 1 1 4.95 4.95l-2.5 2.5a3.5 3.5 0 0 1-4.95 0 .751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018 1.998 1.998 0 0 0 2.83 0l2.5-2.5a2.002 2.002 0 0 0-2.83-2.83l-1.25 1.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042Zm-4.69 9.64a1.998 1.998 0 0 0 2.83 0l1.25-1.25a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042l-1.25 1.25a3.5 3.5 0 1 1-4.95-4.95l2.5-2.5a3.5 3.5 0 0 1 4.95 0 .751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018 1.998 1.998 0 0 0-2.83 0l-2.5 2.5a1.998 1.998 0 0 0 0 2.83Z"></path></svg></a>
 </div>
 <p>Netty 4.1.120 and 4.1.121 disabled its use of <code>sun.misc.Unsafe</code> by default when running on Java 24 or greater (<a href="https://github.com/netty/netty/pull/14943">PR #14943</a>), to avoid these warnings showing up for our users.</p>
 <p>This changed default is reverted in Netty 4.1.122 (<a href="https://github.com/netty/netty/pull/15296">PR #15296</a>), so the behavior is restored to what it was in Netty 4.1.119.</p>
 <p>The reason we decided to revert the change in behavior is that 1) the performance regression was greater than anticipated, and 2) making use of JNI (such as when using our native transports or native TLS implementation) produced a similar warning, but with no way for us to work around it in the Netty 4.x versions.</p>
 <div class="markdown-heading">
-<h2 class="heading-element" id="wiki-h2-2">Netty 4.2 and Unsafe</h2>
+<h2 class="heading-element" id="wiki-h2-3">Netty 4.2 and Unsafe</h2>
 <a id="user-content-netty-42-and-unsafe" class="anchor" aria-label="Permalink: Netty 4.2 and Unsafe" href="#netty-42-and-unsafe"><svg data-component="Octicon" class="octicon octicon-link" viewbox="0 0 16 16" version="1.1" width="16" height="16" aria-hidden="true"><path d="m7.775 3.275 1.25-1.25a3.5 3.5 0 1 1 4.95 4.95l-2.5 2.5a3.5 3.5 0 0 1-4.95 0 .751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018 1.998 1.998 0 0 0 2.83 0l2.5-2.5a2.002 2.002 0 0 0-2.83-2.83l-1.25 1.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042Zm-4.69 9.64a1.998 1.998 0 0 0 2.83 0l1.25-1.25a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042l-1.25 1.25a3.5 3.5 0 1 1-4.95-4.95l2.5-2.5a3.5 3.5 0 0 1 4.95 0 .751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018 1.998 1.998 0 0 0-2.83 0l-2.5 2.5a1.998 1.998 0 0 0 0 2.83Z"></path></svg></a>
 </div>
 <p>Netty 4.2.0 and 4.2.1 take no special precautions, and produce warnings the same as Netty 4.1 (excluding 4.1.120 and 4.1.121) does.</p>
@@ -320,7 +331,7 @@ The memory segment support comes in two variants:</p>
 </li>
 </ol>
 <div class="markdown-heading">
-<h2 class="heading-element" id="wiki-h2-3">What Netty uses Unsafe for</h2>
+<h2 class="heading-element" id="wiki-h2-4">What Netty uses Unsafe for</h2>
 <a id="user-content-what-netty-uses-unsafe-for" class="anchor" aria-label="Permalink: What Netty uses Unsafe for" href="#what-netty-uses-unsafe-for"><svg data-component="Octicon" class="octicon octicon-link" viewbox="0 0 16 16" version="1.1" width="16" height="16" aria-hidden="true"><path d="m7.775 3.275 1.25-1.25a3.5 3.5 0 1 1 4.95 4.95l-2.5 2.5a3.5 3.5 0 0 1-4.95 0 .751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018 1.998 1.998 0 0 0 2.83 0l2.5-2.5a2.002 2.002 0 0 0-2.83-2.83l-1.25 1.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042Zm-4.69 9.64a1.998 1.998 0 0 0 2.83 0l1.25-1.25a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042l-1.25 1.25a3.5 3.5 0 1 1-4.95-4.95l2.5-2.5a3.5 3.5 0 0 1 4.95 0 .751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018 1.998 1.998 0 0 0-2.83 0l-2.5 2.5a1.998 1.998 0 0 0 0 2.83Z"></path></svg></a>
 </div>
 <p>Netty and its native transports need native (off-heap) memory to move data faster to and from the operating system, i.e. without copying data into and out of the heap as well.</p>
@@ -338,17 +349,17 @@ The memory segment support comes in two variants:</p>
 <div class="toc well">
 <ul class="nav nav-list nav-stacked">
 <li class="nav-header">Table of Contents
-</li><li><a href="#wiki-h2-0" title="Netty 4.1 and Unsafe">Netty 4.1 and Unsafe</a>
-<ul class="nav nav-list nav-stacked"><li><a href="#wiki-h3-1" title="Netty 4.1.120 and 4.1.121">Netty 4.1.120 and 4.1.121</a>
-</li></ul></li><li><a href="#wiki-h2-2" title="Netty 4.2 and Unsafe">Netty 4.2 and Unsafe</a>
-</li><li><a href="#wiki-h2-3" title="What Netty uses Unsafe for">What Netty uses Unsafe for</a>
-</li><li><a href="#wiki-h2-4" title="Wiki pages
+</li><li><a href="#wiki-h2-0" title="Recommended settings for Netty 4.2 on Java 25+">Recommended settings for Netty 4.2 on Java 25+</a>
+</li><li><a href="#wiki-h2-1" title="Netty 4.1 and Unsafe">Netty 4.1 and Unsafe</a>
+<ul class="nav nav-list nav-stacked"><li><a href="#wiki-h3-2" title="Netty 4.1.120 and 4.1.121">Netty 4.1.120 and 4.1.121</a>
+</li></ul></li><li><a href="#wiki-h2-3" title="Netty 4.2 and Unsafe">Netty 4.2 and Unsafe</a>
+</li><li><a href="#wiki-h2-4" title="What Netty uses Unsafe for">What Netty uses Unsafe for</a>
+</li><li><a href="#wiki-h2-5" title="Wiki pages
 
       Pages 35">Wiki pages
 
       Pages 35</a>
-<ul class="nav nav-list nav-stacked"><li><a href="#wiki-h3-5" title="Uh oh!">Uh oh!</a>
-</li><li><a href="#wiki-h3-6" title="Uh oh!">Uh oh!</a>
+<ul class="nav nav-list nav-stacked"><li><a href="#wiki-h3-6" title="Uh oh!">Uh oh!</a>
 </li><li><a href="#wiki-h3-7" title="Uh oh!">Uh oh!</a>
 </li><li><a href="#wiki-h3-8" title="Uh oh!">Uh oh!</a>
 </li><li><a href="#wiki-h3-9" title="Uh oh!">Uh oh!</a>
@@ -381,7 +392,8 @@ The memory segment support comes in two variants:</p>
 </li><li><a href="#wiki-h3-36" title="Uh oh!">Uh oh!</a>
 </li><li><a href="#wiki-h3-37" title="Uh oh!">Uh oh!</a>
 </li><li><a href="#wiki-h3-38" title="Uh oh!">Uh oh!</a>
-</li><li><a href="#wiki-h3-39" title="Clone this wiki locally">Clone this wiki locally</a>
+</li><li><a href="#wiki-h3-39" title="Uh oh!">Uh oh!</a>
+</li><li><a href="#wiki-h3-40" title="Clone this wiki locally">Clone this wiki locally</a>
 </li></ul>
 </li></ul>
 </div>
@@ -391,7 +403,7 @@ The memory segment support comes in two variants:</p>
 <div class="row">
 <div class="col-md-9">
 <div class="text-right">
-<small>Last retrieved on 16-Nov-2026</small>
+<small>Last retrieved on 02-Dec-2026</small>
 </div>
 </div>
 </div>
